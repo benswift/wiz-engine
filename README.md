@@ -1,0 +1,27 @@
+# wiz
+
+The engine behind wiz vaults: Git repos of typed Markdown records. It validates
+a vault against its own types (`_types/`) and config (`mdbase.yaml`), reads,
+writes and queries records, guards commits and pushes, shares changes, and runs
+a vault's workflows. It knows nothing about any particular vault's types.
+
+- `wiz help` lists the commands; the CLI with `-json` is the contract
+- `wiz help principles` ([PRINCIPLES.md](PRINCIPLES.md)) is the constitution
+  every vault and engine change must fit
+- `wiz help vault` ([VAULT.md](VAULT.md)) describes a vault's config and type
+  files
+
+```sh
+mise run test    # go test ./...
+mise run lint    # golangci-lint, and go vet for each platform
+mise run vuln    # govulncheck
+mise run build   # ./bin/wiz
+mise run release v1.0.0   # publish a GitHub release and pin it in the lx and queritas vaults
+```
+
+Each [release](https://github.com/benswift/wiz-engine/releases) has binaries
+for macOS (Apple silicon), Linux and Windows (x86-64), with their SHA256SUMS. A
+vault pins one release's checksums and installs it with its own
+`admin/tools/wiz-install`.
+
+MIT licensed: see [LICENSE](LICENSE).

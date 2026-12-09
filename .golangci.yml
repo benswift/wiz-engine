@@ -1,0 +1,24 @@
+version: "2"
+
+# On top of the defaults (errcheck, govet, ineffassign, staticcheck, unused).
+# gosec is left off: wiz runs Git and Typst on paths it builds itself, so its
+# findings are noise.
+linters:
+  enable:
+    - errorlint
+    - gocritic
+    - modernize
+    - nilerr
+    - noctx
+    - perfsprint
+    - revive
+    - unparam
+    - usestdlibvars
+  settings:
+    perfsprint:
+      # Sprintf reads better among the other messages built with it.
+      strconcat: false
+
+formatters:
+  enable:
+    - gofmt

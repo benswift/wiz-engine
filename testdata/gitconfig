@@ -1,0 +1,7 @@
+# The only Git config the tests see (TestMain points GIT_CONFIG_GLOBAL here),
+# so a developer's own settings can't change their results.
+[user]
+	name = test
+	email = test@example.com
+[init]
+	defaultBranch = main

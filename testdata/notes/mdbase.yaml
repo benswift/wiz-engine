@@ -1,0 +1,12 @@
+# A one-person vault like ben: writes stay uncommitted until wiz sync.
+format: 1
+name: notes
+sync:
+  commit: deferred
+workflows:
+  open: workflows
+  admin: workflows/commands
+assets:
+  - path: "data/**"
+  - path: "AGENTS.md"
+default_role: anyone

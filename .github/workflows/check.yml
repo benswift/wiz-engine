@@ -1,0 +1,32 @@
+# Checks on pull requests and the default branch. A release is cut by hand
+# (`mise run release`).
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # go and the linters come from mise.toml at the versions in mise.lock,
+      # the same as every other machine.
+      - uses: jdx/mise-action@v5.6.0
+        with:
+          install_args: --locked
+      - run: mise run lint
+      - run: mise run test
+      - run: mise run vuln

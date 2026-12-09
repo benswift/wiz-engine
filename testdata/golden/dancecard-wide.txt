@@ -1,0 +1,47 @@
+today: 2026-10-23 Fri
+you: Sam Turner (people/sam-turner)
+
+# Tasks
+
+## Sam Turner (you)
+- Book room (due 2026-10-30 Fri; delivery: Acme workshop) tasks/2026-10-02-book-room.md
+- Tidy notes (undated) tasks/2026-10-03-tidy-notes.md
+
+## Ben Swift
+- Chase Acme (due 2026-10-20 Tue, 3 days overdue; asked by Sam Turner) tasks/2026-10-01-chase-acme.md
+
+## Unassigned
+- Anyone (undated) tasks/2026-10-04-anyone.md
+
+# To wrap up (deliveries since 2026-08-24 Mon not yet marked delivered or cancelled)
+- 2026-10-10 Sat: "Unmarked"; confirmed; client Acme; presenters Sam Turner deliveries/2026-09-05-unmarked.md
+
+# Leads (enquiries active since 2026-07-25 Sat or starting after 2026-12-04 Fri)
+- "Revived"; first enquiry 2026-05-01 Fri; latest 2026-10-20 Tue; linked from notes/2026-10-20-booking.md deliveries/2026-05-01-revived.md
+- "Fresh"; client Acme; first enquiry 2026-10-15 Thu deliveries/2026-10-15-fresh.md
+- "Next year"; first enquiry 2026-02-01 Sun; starts 2027-02-01 Mon deliveries/2026-02-01-next-year.md
+
+# Coming up (to 2026-12-04 Fri)
+- 2026-10-20 Tue to 2026-10-24 Sat: delivery "Retreat"; enquiry deliveries/2026-09-02-retreat.md
+- event 2026-10-22 Thu to 2026-10-23 Fri (all day) · Conference · Sydney (out of office)
+- event 2026-10-26 Mon 09:00–09:30 · Standup (tentative)
+- 2026-10-28 Wed: delivery "Acme workshop"; confirmed; client Acme; presenters Ben Swift; at Birch deliveries/2026-09-01-acme-workshop.md
+- 2026-11-17 Tue to 2026-11-20 Fri: delivery "Tour"; confirmed deliveries/2026-10-01-tour.md
+- event 2026-11-18 Wed (all day) · LLMs unplugged in Melbourne
+- event 2026-11-19 Thu 09:30–15:30 · Advisory Circle - Workshop 2 · Melbourne
+- event 2026-11-20 Fri 09:00–09:30 · Too far
+- 2026-12-01 Tue: delivery "Later"; confirmed deliveries/2026-09-04-later.md
+- event 2026-12-03 Thu 09:00–17:00 · CER DELIVERY
+- event 2026-12-04 Fri to 2026-12-05 Sat (all day) · PANIC! at the museum (free)
+
+# Mail since 2026-10-09 Fri, newest first
+
+## Workshop booking (2 messages; in wiz: notes/2026-10-20-booking.md)
+- 2026-10-22 Thu from Ben Swift: Yes, the 28th. _mail/2026/10/2026-10-22-ask-2.md
+- 2026-10-20 Tue from Ann Lee: Can we book a workshop? _mail/2026/10/2026-10-20-ask-1.md
+
+## Newsletter (1 message)
+- 2026-10-21 Wed from news@x.org: News _mail/2026/10/2026-10-21-other-1.md
+
+## Old (1 message)
+- 2026-10-10 Sat from A: Old news _mail/2026/10/2026-10-10-old-1.md

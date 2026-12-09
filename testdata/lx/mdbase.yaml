@@ -1,0 +1,103 @@
+# The lx vault's configuration, read by wiz (mdbase-shaped: types live in
+# _types/). `wiz help vault` describes every key. Admin-only, like _types/.
+format: 1
+name: lx
+
+# How wiz names people and places in its messages.
+contact: Ben
+remote_name: GitLab
+
+# The shared vault links into nothing private.
+links_out: none
+
+identities: admin/tools/identities
+templates: admin/templates
+problems_report: _generated/problems.md
+hooks: admin/tools/hooks
+unique_filenames: true
+
+sync:
+  commit: on_write
+
+workflows:
+  open: admin/workflows
+  admin: admin/tools/workflows
+
+# Files that aren't records: link targets, checked only for leftovers and
+# conflict markers. The folders record types claim are described in _types/;
+# each comment here says what a folder holds, for /wiz-help.
+assets:
+  # spreadsheets, images and other non-Markdown files that records link to
+  - path: "files/**"
+    filename: kebab
+    unique: true
+  # every convenor email but drafts as text, one file per message, written by
+  # automation; cite one by its message_id, never edit it
+  - path: "_mail/**"
+  # what automation writes for people to read, such as the problems report
+  - path: "_generated/**"
+  # templates for new records (admin/templates/), the workflows anyone may write
+  # (admin/workflows/), what the server's reports read (admin/jobs/), and the
+  # admin-only scripts and command workflows (admin/tools/)
+  - path: "admin/**"
+  # optional Obsidian Bases views of the records
+  - path: "views/**"
+  # the team's slash commands (.claude/skills/) and Claude's settings
+  - path: ".claude/**"
+  # Obsidian's settings, for anyone who browses the vault in it
+  - path: ".obsidian/**"
+  # the vault's instructions for Claude, its front page and its configuration
+  - path: "AGENTS.md"
+  - path: "start-here.md"
+  - path: "mdbase.yaml"
+  - path: ".gitignore"
+  - path: ".gitattributes"
+
+# Who may change what, first match wins. _types/, mdbase.yaml, the admin
+# workflows folder and .claude/settings.json are admin-only whatever this says.
+roles:
+  - path: "_mail/**"
+    role: automation
+  - path: "_generated/**"
+    role: automation
+  - path: "events/**"
+    role: automation
+  - path: "admin/tools/**"
+    role: admin
+  - path: "start-here.md"
+    role: anyone
+  - path: "AGENTS.md"
+    role: anyone
+  - path: "files/**"
+    role: anyone
+  - path: "views/**"
+    role: anyone
+  - path: "admin/**"
+    role: anyone
+  - path: ".claude/skills/**"
+    role: anyone
+  - path: "people/**"
+    role: anyone
+  - path: "orgs/**"
+    role: anyone
+  - path: "deliveries/**"
+    role: anyone
+  - path: "tasks/**"
+    role: anyone
+  - path: "projects/**"
+    role: anyone
+  - path: "notes/**"
+    role: anyone
+  - path: "docs/**"
+    role: anyone
+  - path: "archive/**"
+    role: anyone
+default_role: admin
+
+# Mail cited in a record's source must exist in _mail/.
+references:
+  - field: source
+    pattern: '^<[^<>\s]+@[^<>\s]+>$'
+    target: "_mail/**/*.md"
+    target_field: message_id
+    message: "cites mail `%s` in `source`, but no message in _mail/ has that message_id; copy it exactly from the message's frontmatter"

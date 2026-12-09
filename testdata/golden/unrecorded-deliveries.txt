@@ -1,0 +1,2 @@
+- CER DELIVERY on 2026-12-03: looks like a delivery, but no delivery covers that date and nothing links to it; add the delivery, or link [[events/team/2026/2026-12-03-cer-delivery-aa0007]] from a record about it events/team/2026/2026-12-03-cer-delivery-aa0007.md
+- PANIC! at the museum (free) on 2026-12-04: looks like a delivery, but no delivery covers that date and nothing links to it; add the delivery, or link [[events/team/2026/2026-12-04-panic-aa0008]] from a record about it events/team/2026/2026-12-04-panic-aa0008.md

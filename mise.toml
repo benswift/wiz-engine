@@ -1,0 +1,23 @@
+[tools]
+go = "1.27"
+golangci-lint = "2.14"
+"go:golang.org/x/vuln/cmd/govulncheck" = "latest"
+
+[tasks.test]
+run = "go test ./..."
+
+[tasks.lint]
+description = "The linters, and go vet as each platform builds it"
+run = ["golangci-lint run", "GOOS=windows go vet ./...", "GOOS=darwin go vet ./...", "GOOS=linux go vet ./..."]
+
+[tasks.vuln]
+description = "Known vulnerabilities in code wiz calls"
+run = "govulncheck ./..."
+
+[tasks.build]
+description = "Build wiz for this machine into ./bin"
+run = "go build -ldflags \"-X main.version=$(git describe --tags --always --dirty)\" -o bin/wiz$(go env GOEXE) ."
+
+[tasks.release]
+description = "Publish a GitHub release and pin it in the lx and queritas vaults: mise run release v1.0.0"
+run = "sh release.sh"
