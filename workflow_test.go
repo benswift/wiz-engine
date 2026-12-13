@@ -367,3 +367,33 @@ func TestOverlappingDue(t *testing.T) {
 		t.Fatalf("second poll: %v %s", err, got)
 	}
 }
+
+// Run the files people copy from wiz help vault.
+func TestBlockedTasksExample(t *testing.T) {
+	example := func(name string) string {
+		_, rest, ok := strings.Cut(vaultHelp, "`"+name+"`\n\n```")
+		if !ok {
+			t.Fatalf("missing example %s", name)
+		}
+		_, rest, _ = strings.Cut(rest, "\n")
+		code, _, _ := strings.Cut(rest, "```")
+		return code
+	}
+	_, root := twoVaults(t, nil, map[string]string{
+		"workflows/blocked-tasks.md":   example("blocked-tasks.md"),
+		"workflows/blocked-tasks.star": example("blocked-tasks.star"),
+		"tasks/2026-10-01-a.md":        "---\ntitle: Unblocked\nstatus: open\n---\n",
+	})
+	t.Setenv(workflow.StateEnv, t.TempDir())
+	t.Chdir(root)
+	mustWiz(t, "", "validate")
+	if got := mustWiz(t, "", "run", "blocked-tasks"); got != "No blocked tasks.\n" {
+		t.Fatal(got)
+	}
+	for _, name := range []string{"Zulu", "Alpha"} {
+		writeFile(t, filepath.Join(root, "tasks", "2026-10-01-"+strings.ToLower(name)+".md"), "---\ntitle: "+name+"\nstatus: blocked\n---\n")
+	}
+	if got := mustWiz(t, "", "run", "blocked-tasks"); got != "- Alpha (tasks/2026-10-01-alpha.md)\n- Zulu (tasks/2026-10-01-zulu.md)\n" {
+		t.Fatal(got)
+	}
+}
