@@ -194,7 +194,7 @@ func compileFilter(expr string) (*filter, error) {
 	if err != nil {
 		return nil, err
 	}
-	ast, iss := env.Compile(expr)
+	ast, iss := env.Check(parsed)
 	if iss.Err() != nil {
 		return nil, fmt.Errorf("the query %q: %w", expr, iss.Err())
 	}
