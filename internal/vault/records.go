@@ -719,8 +719,8 @@ func (v *Vault) commitWrite(paths []string, message string) (*Write, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.Status != Local {
-		return nil, fmt.Errorf("the write is saved but not committed: %s", r.Status)
+	if r.State != SyncLocal {
+		return nil, fmt.Errorf("the write is saved but not committed: %s", r.Status())
 	}
 	w.Committed = revParse(v.Root, "HEAD")[:min(10, len(revParse(v.Root, "HEAD")))]
 	return w, nil

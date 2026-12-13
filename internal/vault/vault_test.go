@@ -561,7 +561,7 @@ func TestGetLatest(t *testing.T) {
 	}
 	gitRun(t, clone, "commit", "-qam", "mine")
 	r := getLatest()
-	if r.Status != Latest+"GitLab" || !strings.Contains(r.String(), "incorporated 1 commit") {
+	if r.Status() != Latest+"GitLab" || !strings.Contains(r.String(), "incorporated 1 commit") {
 		t.Fatalf("got %s", r)
 	}
 	if data, _ := os.ReadFile(filepath.Join(clone, "notes/a.md")); string(data) != "# A\ntheirs\n" {
@@ -576,7 +576,7 @@ func TestGetLatest(t *testing.T) {
 
 	// A clash is backed out, leaving the local commit as it was.
 	share("notes/b.md", "# B\ntheirs\n")
-	if r := getLatest(); !strings.HasPrefix(r.Status, Blocked) || !strings.Contains(r.Status, "clash") {
+	if r := getLatest(); !strings.HasPrefix(r.Status(), Blocked) || !strings.Contains(r.Status(), "clash") {
 		t.Errorf("clash: got %s", r)
 	}
 	if unfinished(clone) != "" {
@@ -587,7 +587,7 @@ func TestGetLatest(t *testing.T) {
 	}
 
 	gitRun(t, clone, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone.git"))
-	if r := getLatest(); r.Status != Stale || !strings.Contains(r.String(), "couldn't reach") {
+	if r := getLatest(); r.Status() != Stale || !strings.Contains(r.String(), "couldn't reach") {
 		t.Errorf("offline: got %s", r)
 	}
 }
@@ -621,7 +621,7 @@ func TestAnUncommittedEditIsNeverLeftWithConflictMarkers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(r.Status, Blocked+"these files have changes here that aren't committed") || !strings.Contains(r.String(), "- notes/a.md") {
+		if !strings.HasPrefix(r.Status(), Blocked+"these files have changes here that aren't committed") || !strings.Contains(r.String(), "- notes/a.md") {
 			t.Errorf("%s: got %s", name, r)
 		}
 		if data, _ := os.ReadFile(a); string(data) != "# A\nmine\n" {
@@ -637,7 +637,7 @@ func TestAnUncommittedEditIsNeverLeftWithConflictMarkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(r.Status, "your changes clash with a colleague's") {
+	if !strings.Contains(r.Status(), "your changes clash with a colleague's") {
 		t.Errorf("got %s", r)
 	}
 	if data, _ := os.ReadFile(a); string(data) != "# A\nmine\n" {
@@ -665,7 +665,7 @@ func TestWritesTakeTurns(t *testing.T) {
 	if err := other.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := open(t, clone).GetLatest(); err != nil || r.Status != Latest+"GitLab" {
+	if r, err := open(t, clone).GetLatest(); err != nil || r.Status() != Latest+"GitLab" {
 		t.Errorf("once it's released: got %v, %v", r, err)
 	}
 
@@ -676,7 +676,7 @@ func TestWritesTakeTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if r, err := v.GetLatest(); err != nil || r.Status != Latest+"GitLab" {
+	if r, err := v.GetLatest(); err != nil || r.Status() != Latest+"GitLab" {
 		t.Errorf("reentrant: got %v, %v", r, err)
 	}
 }
@@ -722,7 +722,7 @@ func TestSync(t *testing.T) {
 	// Only the named file is committed; other edits stay as they were.
 	write(clone, "notes/2026-10-16-c.md", "# C\n")
 	write(clone, "notes/2026-10-16-b.md", "# B\nunshared\n")
-	if r := sync("add c", false, "notes/2026-10-16-c.md"); r.Status != Shared {
+	if r := sync("add c", false, "notes/2026-10-16-c.md"); r.Status() != Shared {
 		t.Fatalf("got %s", r)
 	}
 	remoteHas("notes/2026-10-16-c.md", "# C\n")
@@ -740,24 +740,24 @@ func TestSync(t *testing.T) {
 	if err := os.Remove(filepath.Join(clone, "notes/2026-10-16-c.md")); err != nil {
 		t.Fatal(err)
 	}
-	if r := sync("remove c", false, "notes/2026-10-16-c.md"); r.Status != Shared || !strings.Contains(r.String(), "incorporated 1 commit") {
+	if r := sync("remove c", false, "notes/2026-10-16-c.md"); r.Status() != Shared || !strings.Contains(r.String(), "incorporated 1 commit") {
 		t.Fatalf("got %s", r)
 	}
 	if _, err := git(remote, "show", "main:notes/2026-10-16-c.md"); err == nil {
 		t.Error("the deletion wasn't shared")
 	}
-	if r := sync("", false); r.Status != UpToDate+"GitLab" {
+	if r := sync("", false); r.Status() != UpToDate+"GitLab" {
 		t.Errorf("with nothing to share, got %s", r)
 	}
 
 	// Deletions already staged by git mv and git rm are shared too.
 	gitRun(t, clone, "mv", "notes/2026-10-16-d.md", "notes/2026-10-16-g.md")
-	if r := sync("rename d", false, "notes/2026-10-16-d.md", "notes/2026-10-16-g.md"); r.Status != Shared {
+	if r := sync("rename d", false, "notes/2026-10-16-d.md", "notes/2026-10-16-g.md"); r.Status() != Shared {
 		t.Fatalf("got %s", r)
 	}
 	remoteHas("notes/2026-10-16-g.md", "# D\n")
 	gitRun(t, clone, "rm", "-q", "notes/2026-10-16-g.md")
-	if r := sync("remove g", false, "notes/2026-10-16-g.md"); r.Status != Shared {
+	if r := sync("remove g", false, "notes/2026-10-16-g.md"); r.Status() != Shared {
 		t.Fatalf("got %s", r)
 	}
 	if _, err := git(remote, "show", "main:notes/2026-10-16-g.md"); err == nil {
@@ -767,7 +767,7 @@ func TestSync(t *testing.T) {
 
 	// Kept local on request.
 	write(clone, "notes/2026-10-16-e.md", "# E\n")
-	if r := sync("add e", true, "notes/2026-10-16-e.md"); r.Status != Local {
+	if r := sync("add e", true, "notes/2026-10-16-e.md"); r.Status() != Local {
 		t.Fatalf("got %s", r)
 	}
 	if _, err := git(remote, "show", "main:notes/2026-10-16-e.md"); err == nil {
@@ -779,7 +779,7 @@ func TestSync(t *testing.T) {
 	write(clone, "admin/tools/x", "x\n")
 	write(clone, "notes/2026-10-16-f.md", lt+" HEAD\n")
 	for _, p := range []string{"admin/tools/x", "notes/2026-10-16-f.md"} {
-		if r := sync("bad", false, p); !strings.HasPrefix(r.Status, Blocked) || revParse(clone, "HEAD") != head {
+		if r := sync("bad", false, p); !strings.HasPrefix(r.Status(), Blocked) || revParse(clone, "HEAD") != head {
 			t.Errorf("%s: got %s", p, r)
 		}
 	}
@@ -797,21 +797,21 @@ func TestSync(t *testing.T) {
 			t.Errorf("clash report lacks %q:\n%s", want, r)
 		}
 	}
-	if !strings.HasPrefix(r.Status, Blocked) || unfinished(clone) != "" || read(clone, "notes/2026-10-16-a.md") != "# A\n\nmine\n" ||
+	if !strings.HasPrefix(r.Status(), Blocked) || unfinished(clone) != "" || read(clone, "notes/2026-10-16-a.md") != "# A\n\nmine\n" ||
 		read(clone, "notes/2026-10-16-b.md") != "# B\nunshared\n" {
-		t.Errorf("after a clash: status %q, state %q, a.md %q", r.Status, unfinished(clone), read(clone, "notes/2026-10-16-a.md"))
+		t.Errorf("after a clash: status %q, state %q, a.md %q", r.Status(), unfinished(clone), read(clone, "notes/2026-10-16-a.md"))
 	}
 
 	// Resolving the clash: markers first, then the agreed content.
 	r, err := open(t, clone).Sync("", false, true, nil)
-	if err != nil || !strings.HasPrefix(r.Status, Blocked+"resolving") || !markerLine.MatchString(read(clone, "notes/2026-10-16-a.md")) {
+	if err != nil || !strings.HasPrefix(r.Status(), Blocked+"resolving") || !markerLine.MatchString(read(clone, "notes/2026-10-16-a.md")) {
 		t.Fatalf("-resolve: got %v %s", err, r)
 	}
 	if r := sync("", false); !strings.Contains(r.String(), "notes/2026-10-16-a.md still has conflict markers") {
 		t.Errorf("sync with markers left: got %s", r)
 	}
 	write(clone, "notes/2026-10-16-a.md", "# A\n\ntheirs and mine\n")
-	if r := sync("", false); r.Status != Shared || !strings.Contains(r.String(), "resolved the clash") {
+	if r := sync("", false); r.Status() != Shared || !strings.Contains(r.String(), "resolved the clash") {
 		t.Fatalf("after resolving: got %s", r)
 	}
 	remoteHas("notes/2026-10-16-a.md", "# A\n\ntheirs and mine\n")
@@ -822,7 +822,7 @@ func TestSync(t *testing.T) {
 	// Offline, commits stay local.
 	gitRun(t, clone, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone.git"))
 	write(clone, "notes/2026-10-16-g.md", "# G\n")
-	if r := sync("add g", false, "notes/2026-10-16-g.md"); r.Status != Local || !strings.Contains(r.String(), "couldn't reach GitLab") {
+	if r := sync("add g", false, "notes/2026-10-16-g.md"); r.Status() != Local || !strings.Contains(r.String(), "couldn't reach GitLab") {
 		t.Errorf("offline: got %s", r)
 	}
 }
@@ -874,7 +874,7 @@ func TestSyncResolvesClashInFileWithSpaces(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(clone, p), []byte("# A task\n\nboth\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := open(t, clone).Sync("", false, false, nil); err != nil || r.Status != Shared {
+	if r, err := open(t, clone).Sync("", false, false, nil); err != nil || r.Status() != Shared {
 		t.Fatalf("after resolving: got %v %s", err, r)
 	}
 }

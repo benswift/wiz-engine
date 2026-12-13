@@ -14,7 +14,7 @@ import (
 )
 
 // guardCmd checks staged changes before a commit, or outgoing commits before a
-// push, for the Git hooks and for Claude to run before committing and pushing.
+// push, for the Git hooks and to run before committing and pushing.
 func guardCmd(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("guard", flag.ContinueOnError)
 	hook := fs.Bool("hook", false, "with push, read the refs being pushed from standard input, as the pre-push hook gets them")
@@ -129,7 +129,7 @@ func checkCmd(args []string, _ io.Reader, stdout io.Writer) error {
 	return err
 }
 
-// briefCmd prints what Claude needs at the start of a session (the SessionStart
+// briefCmd prints what you need at the start of a session (the SessionStart
 // hook runs it): the commands, the principles' pointer, the clone's state and
 // the types of every vault this machine knows, this one first. Outside any
 // vault and naming none, it briefs every vault this machine knows.
@@ -265,7 +265,7 @@ func syncCmd(args []string, _ io.Reader, stdout io.Writer) error {
 		return err
 	}
 	// A commit asked to stay local has done all it was asked.
-	if done := result.OK() || *local && result.Status == vault.Local; !done {
+	if done := result.OK() || *local && result.State == vault.SyncLocal; !done {
 		return errProblems
 	}
 	return nil
@@ -290,7 +290,7 @@ func syncOutOf(v *vault.Vault, r *vault.SyncResult, err error) syncOut {
 	if err != nil {
 		return syncOut{Vault: v.Name(), State: "failed", Status: err.Error(), Lines: []string{}}
 	}
-	return syncOut{Vault: v.Name(), State: r.State(), Status: r.Status, Lines: append([]string{}, r.Lines...)}
+	return syncOut{Vault: v.Name(), State: string(r.State), Status: r.Status(), Lines: append([]string{}, r.Lines...)}
 }
 
 // syncVaults syncs each vault as a bare wiz sync (or wiz sync -get) would,

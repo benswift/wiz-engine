@@ -247,8 +247,8 @@ func closeRequest(v *vault.Vault, p string, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		if res.Status != vault.Local {
-			return fmt.Errorf("%s: closing %s: %s", v.Name(), p, res.Status)
+		if res.State != vault.SyncLocal {
+			return fmt.Errorf("%s: closing %s: %s", v.Name(), p, res.Status())
 		}
 	}
 	return nil

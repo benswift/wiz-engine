@@ -256,7 +256,7 @@ func (r *Runner) commitWrites(w *vault.Workflow, before map[string]string, only 
 	if serr != nil {
 		return "", errors.Join(err, serr)
 	}
-	if s.Status != vault.Local {
+	if s.State != vault.SyncLocal {
 		return "", errors.Join(err, fmt.Errorf("%s's writes weren't committed: %s", w.Name, s))
 	}
 	return strings.Join(wrote, ", "), err

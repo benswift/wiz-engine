@@ -30,6 +30,9 @@ func (v *Vault) requiredRole(p string) string {
 // as main~10..main) that change paths their author's role doesn't allow.
 // Roles come from the identities file as it stood before each commit.
 func (v *Vault) CheckCommits(revisions ...string) ([]Problem, error) {
+	if v.Config.Identities == "" {
+		return nil, nil
+	}
 	out, err := git(v.Root, append([]string{"log", "--format=%x00%H %ae", "--name-only", "--no-renames"}, revisions...)...)
 	if err != nil {
 		return nil, err

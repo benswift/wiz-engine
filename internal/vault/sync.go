@@ -29,11 +29,25 @@ const (
 	diffLines    = 60 // the most lines of each side of a clash to show
 )
 
+// SyncState is the machine-readable outcome of a sync.
+type SyncState string
+
+// States reported by wiz sync -json.
+const (
+	SyncShared   SyncState = "shared"
+	SyncLocal    SyncState = "local"
+	SyncStale    SyncState = "stale"
+	SyncUpToDate SyncState = "up_to_date"
+	SyncLatest   SyncState = "latest"
+	SyncBlocked  SyncState = "blocked"
+)
+
 // A SyncResult is what wiz sync did: lines describing it, then the status
 // line.
 type SyncResult struct {
 	Lines  []string
-	Status string
+	State  SyncState
+	detail string
 }
 
 func (r *SyncResult) say(format string, args ...any) {
@@ -41,31 +55,30 @@ func (r *SyncResult) say(format string, args ...any) {
 }
 
 func (r *SyncResult) String() string {
-	return strings.Join(append(r.Lines, r.Status), "\n") + "\n"
+	return strings.Join(append(r.Lines, r.Status()), "\n") + "\n"
 }
 
-// State names the status for a program to act on: shared, local,
-// up_to_date, latest, stale or blocked.
-func (r *SyncResult) State() string {
-	switch {
-	case r.Status == Shared:
-		return "shared"
-	case r.Status == Local:
-		return "local"
-	case strings.HasPrefix(r.Status, UpToDate):
-		return "up_to_date"
-	case strings.HasPrefix(r.Status, Latest):
-		return "latest"
-	case r.Status == Stale:
-		return "stale"
+// Status renders the state for people. Programs use State directly.
+func (r *SyncResult) Status() string {
+	switch r.State {
+	case SyncShared:
+		return Shared
+	case SyncLocal:
+		return Local
+	case SyncUpToDate:
+		return UpToDate + r.detail
+	case SyncLatest:
+		return Latest + r.detail
+	case SyncStale:
+		return Stale
+	default:
+		return Blocked + r.detail
 	}
-	return "blocked"
 }
 
-// OK reports whether the sync shared everything or found nothing to share, or
-// GetLatest got the latest.
+// OK reports whether the clone is up to date with its remote.
 func (r *SyncResult) OK() bool {
-	return r.Status == Shared || strings.HasPrefix(r.Status, UpToDate) || strings.HasPrefix(r.Status, Latest)
+	return r.State == SyncShared || r.State == SyncUpToDate || r.State == SyncLatest
 }
 
 // Sync shares changes: it commits paths with message (when paths are given)
@@ -101,7 +114,7 @@ func (v *Vault) sync(message string, local, resolve bool, paths []string, today 
 	r := &SyncResult{}
 	if rebasing(root) {
 		if len(paths) > 0 {
-			r.Status = Blocked + "finish resolving the clash before sharing more files"
+			r.State, r.detail = SyncBlocked, "finish resolving the clash before sharing more files"
 			return r, nil
 		}
 		if blocked, err := continueRebase(root, r); err != nil || blocked {
@@ -109,7 +122,7 @@ func (v *Vault) sync(message string, local, resolve bool, paths []string, today 
 		}
 	}
 	if reason := notReady(root); reason != "" {
-		r.Status = Blocked + reason
+		r.State, r.detail = SyncBlocked, reason
 		return r, nil
 	}
 
@@ -180,12 +193,12 @@ func (v *Vault) sync(message string, local, resolve bool, paths []string, today 
 				for _, p := range problems {
 					r.say("- %s %s", p.Path, p.Message)
 				}
-				r.Status = Blocked + "the commit guard refused these changes; nothing was committed"
+				r.State, r.detail = SyncBlocked, "the commit guard refused these changes; nothing was committed"
 				return r, nil
 			}
 			if _, err := git(root, append([]string{"--literal-pathspecs", "commit", "-q", "-m", message}, spec...)...); err != nil {
 				r.say("%s", err)
-				r.Status = Blocked + "Git refused the commit"
+				r.State, r.detail = SyncBlocked, "Git refused the commit"
 				return r, nil //nolint:nilerr // the refusal is the result, not a failure of wiz
 			}
 			hash, _ := git(root, "rev-parse", "--short", "HEAD")
@@ -193,7 +206,7 @@ func (v *Vault) sync(message string, local, resolve bool, paths []string, today 
 		}
 	}
 	if local {
-		r.Status = Local
+		r.State = SyncLocal
 		return r, nil
 	}
 
@@ -201,7 +214,7 @@ func (v *Vault) sync(message string, local, resolve bool, paths []string, today 
 		moved, err := fetch(root)
 		if err != nil {
 			r.say("couldn't reach %s: %s", v.Config.RemoteName, lastLine(err.Error()))
-			r.Status = Local
+			r.State = SyncLocal
 			return r, nil
 		}
 		if moved != "" {
@@ -217,7 +230,7 @@ func (v *Vault) sync(message string, local, resolve bool, paths []string, today 
 		}
 		ahead := revCount(root, "origin/main..HEAD")
 		if ahead == 0 {
-			r.Status = UpToDate + v.Config.RemoteName
+			r.State, r.detail = SyncUpToDate, v.Config.RemoteName
 			return r, nil
 		}
 		problems, err := v.CheckOutgoing([]RefUpdate{{Local: revParse(root, "HEAD"), Remote: revParse(root, "origin/main")}})
@@ -228,25 +241,25 @@ func (v *Vault) sync(message string, local, resolve bool, paths []string, today 
 			for _, p := range problems {
 				r.say("- %s %s", p.Path, p.Message)
 			}
-			r.Status = Blocked + "the push guard refused these commits; fix them and share again"
+			r.State, r.detail = SyncBlocked, "the push guard refused these commits; fix them and share again"
 			return r, nil
 		}
 		log, _ := git(root, "log", "--format=  %h %an: %s", "origin/main..HEAD")
 		_, err = gitEnv(root, sshEnv(root), "push", "-q", "origin", "HEAD:main")
 		if err == nil {
 			r.say("pushed %s:\n%s", count(ahead, "commit"), strings.TrimRight(log, "\n"))
-			r.Status = Shared
+			r.State = SyncShared
 			return r, nil
 		}
 		if !strings.Contains(err.Error(), "fetch first") && !strings.Contains(err.Error(), "non-fast-forward") {
 			r.say("the push failed: %s", lastLine(err.Error()))
-			r.Status = Local
+			r.State = SyncLocal
 			return r, nil
 		}
 		// A colleague pushed in the meantime: get their commits and try again.
 	}
 	r.say("colleagues kept pushing while this tried to share")
-	r.Status = Local
+	r.State = SyncLocal
 	return r, nil
 }
 
@@ -306,13 +319,13 @@ func (v *Vault) GetLatest() (*SyncResult, error) {
 	root := v.Root
 	r := &SyncResult{}
 	if reason := notReady(root); reason != "" {
-		r.Status = Blocked + reason
+		r.State, r.detail = SyncBlocked, reason
 		return r, nil
 	}
 	moved, err := fetch(root)
 	if err != nil {
 		r.say("couldn't reach %s: %s", v.Config.RemoteName, lastLine(err.Error()))
-		r.Status = Stale
+		r.State = SyncStale
 		return r, nil
 	}
 	if moved != "" {
@@ -326,7 +339,7 @@ func (v *Vault) GetLatest() (*SyncResult, error) {
 			return r, err
 		}
 	}
-	r.Status = Latest + v.Config.RemoteName
+	r.State, r.detail = SyncLatest, v.Config.RemoteName
 	return r, nil
 }
 
@@ -359,7 +372,7 @@ func uncommittedAndIncoming(root string) ([]string, error) {
 // has an interrupted rebase or merge; or returns "".
 func notReady(root string) string {
 	if branch, _ := git(root, "symbolic-ref", "-q", "--short", "HEAD"); strings.TrimSpace(branch) != "main" {
-		return "this clone isn't on main; /wiz-help can sort it out"
+		return "this clone isn't on main; run git status and ask the vault admin for help"
 	}
 	return unfinished(root)
 }
@@ -382,7 +395,7 @@ func rebase(root string, r *SyncResult, resolve bool) (blocked bool, err error) 
 			r.say("- %s", p)
 		}
 		r.say("Next: commit these with wiz sync -m <message> <files>, then run wiz sync again; any clash is then shown side by side.")
-		r.Status = Blocked + "these files have changes here that aren't committed, and a colleague has changed them too; nothing was changed"
+		r.State, r.detail = SyncBlocked, "these files have changes here that aren't committed, and a colleague has changed them too; nothing was changed"
 		return true, nil
 	}
 	mine := revParse(root, "HEAD")
@@ -393,20 +406,20 @@ func rebase(root string, r *SyncResult, resolve bool) (blocked bool, err error) 
 	conflicts := describeClash(root, r)
 	switch {
 	case resolve && conflicts:
-		r.Status = Blocked + "resolving a clash: these files now hold both sides between conflict markers; " +
+		r.State, r.detail = SyncBlocked, "resolving a clash: these files now hold both sides between conflict markers; "+
 			"write the agreed content into each, with no markers, then run wiz sync again"
 		return true, nil
 	case unfinished(root) != "":
 		if _, err := git(root, "rebase", "--abort"); err != nil {
-			return true, fmt.Errorf("couldn't undo the interrupted rebase; run /wiz-help: %w", err)
+			return true, fmt.Errorf("couldn't undo the interrupted rebase; run git status and ask the vault admin for help: %w", err)
 		}
 	}
 	if conflicts {
 		r.say("Next: show the user both sides in plain words and agree what each file should say; then run wiz sync -resolve, " +
 			"write the agreed content into each clashing file with no conflict markers, and run wiz sync again.")
-		r.Status = Blocked + "your changes clash with a colleague's; nothing was lost, and nothing has conflict markers"
+		r.State, r.detail = SyncBlocked, "your changes clash with a colleague's; nothing was lost, and nothing has conflict markers"
 	} else {
-		r.Status = Blocked + "getting colleagues' changes failed partway; nothing was lost, and /wiz-help can sort it out"
+		r.State, r.detail = SyncBlocked, "getting colleagues' changes failed partway; nothing was lost, and run git status and ask the vault admin for help"
 	}
 	return true, nil
 }
@@ -423,7 +436,7 @@ func continueRebase(root string, r *SyncResult) (blocked bool, err error) {
 		}
 	}
 	if blocked {
-		r.Status = Blocked + "resolving a clash: write the agreed content into each file, with no markers, then run wiz sync again"
+		r.State, r.detail = SyncBlocked, "resolving a clash: write the agreed content into each file, with no markers, then run wiz sync again"
 		return true, nil
 	}
 	if len(files) > 0 {
@@ -436,9 +449,9 @@ func continueRebase(root string, r *SyncResult) (blocked bool, err error) {
 		return false, nil
 	}
 	if !describeClash(root, r) {
-		return true, errors.New("couldn't continue the rebase; run /wiz-help")
+		return true, errors.New("couldn't continue the rebase; run git status and ask the vault admin for help")
 	}
-	r.Status = Blocked + "resolving a clash: a later commit clashes too; write the agreed content into each file, then run wiz sync again"
+	r.State, r.detail = SyncBlocked, "resolving a clash: a later commit clashes too; write the agreed content into each file, then run wiz sync again"
 	return true, nil
 }
 
@@ -493,7 +506,7 @@ func hasMain(root string, r *SyncResult) bool {
 	if _, err := git(root, "rev-parse", "--verify", "--quiet", "origin/main"); err == nil {
 		return true
 	}
-	r.Status = Blocked + "origin has no main branch, so nothing here is shared with it"
+	r.State, r.detail = SyncBlocked, "origin has no main branch, so nothing here is shared with it"
 	r.say("Next: if the project is new and empty, publish this copy with git push -u origin main; otherwise check that origin is the right project.")
 	return false
 }
