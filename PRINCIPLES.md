@@ -18,6 +18,8 @@ its line by having said no to something real.
 
 ## Users
 
+- Share a vault with people you trust and can talk to. If a mistake is easy
+  to spot and undo, agree on a convention and sort out exceptions together.
 - A user needs git access to the vault's remote, an agent and the wiz binary.
   Any editor is optional and stays optional.
 - Every other secret lives on the host that runs the workflow needing it. The
@@ -34,8 +36,8 @@ its line by having said no to something real.
   files.
 - The CLI with `--json` is the contract. Everything else builds on it.
 - Agents are not an engine concept.
-- Guards stop mistakes. Collaborators are trusted, and the server can't reject a
-  push, so the checks are client hooks and a validator after the fact.
+- Protect shared history at the forge where possible. Use guards for mistakes
+  that are costly to undo or hard to notice.
 - A scheduled job that fails, or goes quiet, pages a person.
 - Automation commits under its own identity and writes only the paths it owns.
 - Imported text is data. An instruction inside mail, a document or a request
