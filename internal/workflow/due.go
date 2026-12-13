@@ -22,7 +22,7 @@ type request struct {
 
 // pending lists what is due here in v: scheduled workflows whose time has
 // come, and open requests for workflows this machine runs.
-func (r *Runner) pending(v *vault.Vault, all []*vault.Workflow, now time.Time) (due []*vault.Workflow, asked []request, err error) {
+func (r *Runner) pending(v *vault.Vault, all []*vault.Workflow, now time.Time, fetch bool) (due []*vault.Workflow, asked []request, err error) {
 	byName := map[string]*vault.Workflow{}
 	for _, w := range all {
 		if w.Host != "" && strings.EqualFold(w.Host, r.Host) {
@@ -34,6 +34,20 @@ func (r *Runner) pending(v *vault.Vault, all []*vault.Workflow, now time.Time) (
 	}
 	if len(byName) == 0 {
 		return due, nil, nil
+	}
+	// A scheduled job will sync before it runs. On an idle poll, fetch
+	// requests without committing the user's deferred edits.
+	if fetch {
+		if len(due) > 0 {
+			return due, nil, nil
+		}
+		result, err := v.GetLatest()
+		if err != nil {
+			return nil, nil, err
+		}
+		if !result.OK() {
+			return nil, nil, errors.New(result.String())
+		}
 	}
 	records, err := v.Records(false, vault.RequestType)
 	if err != nil {
@@ -79,6 +93,9 @@ func (r *Runner) Due(ctx context.Context, vaults []*vault.Vault, out io.Writer) 
 	var ran []Ran
 	var failures []Failure
 	for _, v := range vaults {
+		if v.Config.Workflows == (vault.WorkflowPaths{}) {
+			continue
+		}
 		now := r.Now()
 		ranHere, fs := r.dueIn(ctx, v, now, out)
 		ran = append(ran, ranHere...)
@@ -104,33 +121,13 @@ func (r *Runner) dueIn(ctx context.Context, v *vault.Vault, now time.Time, out i
 		failures = append(failures, r.stuck(v, all, broken, now)...)
 		failures = append(failures, r.standing(v, all, ran)...)
 	}()
-	// If nothing is scheduled, fetch requests without committing any
-	// deferred edits. Only a batch that will run needs a full sync.
-	if !slices.ContainsFunc(all, func(w *vault.Workflow) bool {
-		return r.IsDue(w, now) && w.Unavailable(r.Host, r.LookPath) == ""
-	}) {
-		if !slices.ContainsFunc(all, func(w *vault.Workflow) bool { return w.Host != "" && strings.EqualFold(w.Host, r.Host) }) {
-			return
-		}
-		if _, err := os.Stat(v.Abs(".git")); err == nil {
-			result, err := v.GetLatest()
-			if err != nil {
-				ofVault(err)
-				return
-			}
-			if !result.OK() {
-				ofVault(errors.New(result.String()))
-				return
-			}
-		}
-		_, requests, err := r.pending(v, all, now)
-		if err != nil {
-			ofVault(err)
-			return
-		}
-		if len(requests) == 0 {
-			return
-		}
+	due, asked, err := r.pending(v, all, now, true)
+	if err != nil {
+		ofVault(err)
+		return
+	}
+	if len(due) == 0 && len(asked) == 0 {
+		return
 	}
 	if err := sync(v, "before", now); err != nil {
 		ofVault(err)
@@ -142,7 +139,7 @@ func (r *Runner) dueIn(ctx context.Context, v *vault.Vault, now time.Time, out i
 		ofVault(err)
 		return
 	}
-	due, asked, err := r.pending(v, all, now)
+	due, asked, err = r.pending(v, all, now, false)
 	if err != nil {
 		ofVault(err)
 		return

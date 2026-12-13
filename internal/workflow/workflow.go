@@ -165,18 +165,15 @@ func (r *Runner) Run(ctx context.Context, w *vault.Workflow, out io.Writer) Resu
 		w2 = io.MultiWriter(logFile, out)
 	}
 
-	before, err := r.snapshot(w.Vault)
+	before, err := r.snapshot(w)
 	if err != nil {
 		res.Err = err
 		return res
 	}
 	ctx, cancel := context.WithTimeout(ctx, w.Timeout)
 	defer cancel()
-	// A command writes files as it likes, so its writes are whatever became
-	// changed while it ran, among the files its `writes` names when it has
-	// one. A Starlark run writes only through ctx, which names its writes
-	// exactly. Either way an edit someone makes meanwhile, elsewhere, isn't
-	// taken for one of the run's.
+	// Starlark names its writes exactly. For commands we can only
+	// observe changes within the declared paths.
 	var only []string
 	switch w.Kind() {
 	case "command":
@@ -211,14 +208,20 @@ func (r *Runner) Run(ctx context.Context, w *vault.Workflow, out io.Writer) Resu
 
 // snapshot is each changed file's content hash, so a run's own writes can be
 // told from edits that were already there.
-func (r *Runner) snapshot(v *vault.Vault) (map[string]string, error) {
+func (r *Runner) snapshot(w *vault.Workflow) (map[string]string, error) {
+	if w.Writes != nil && len(w.Writes) == 0 {
+		return nil, nil
+	}
+	v := w.Vault
 	dirty, err := v.Dirty()
 	if err != nil {
 		return nil, err
 	}
 	hashes := map[string]string{}
 	for p := range dirty {
-		hashes[p] = v.HashOf(p)
+		if w.MayCommit(p) {
+			hashes[p] = v.HashOf(p)
+		}
 	}
 	return hashes, nil
 }
@@ -226,6 +229,9 @@ func (r *Runner) snapshot(v *vault.Vault) (map[string]string, error) {
 // commitWrites commits the files that became changed during the run, or, when
 // only isn't nil, those of them it names.
 func (r *Runner) commitWrites(w *vault.Workflow, before map[string]string, only []string) (string, error) {
+	if before == nil || only != nil && len(only) == 0 {
+		return "", nil
+	}
 	v := w.Vault
 	dirty, err := v.Dirty()
 	if err != nil {
