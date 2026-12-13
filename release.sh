@@ -1,21 +1,11 @@
 #!/bin/sh
-# Releases wiz <version> (e.g. v1.0.0) and pins it in the vaults whose users
-# install from a pin. It builds each platform in use, runs each vault's guard
-# tests (admin/tools/hooks/test.sh) with this machine's build, tags this repo,
-# and publishes the binaries with their SHA256SUMS as the GitHub release of
-# that tag, where each vault's admin/tools/wiz-install downloads them. Then it
-# commits and pushes the checksums as each vault's
-# admin/tools/wiz-release.sha256, after which every collaborator's next
-# session installs it. It refuses unless the linters (.golangci.yml), the
-# tests and govulncheck pass.
+# Publish binaries and SHA256SUMS on GitHub. Pin a published version
+# separately with mise run pin <version> <vault>...
 #
 # A version is released once, from one commit: it refuses, before building, a
 # version already tagged at another commit, and a release whose published
 # checksums differ from this build's. A run that stopped partway can be run
 # again from the same commit.
-#
-# The vaults are those the registry calls lx and queritas (wiz path <name>), or
-# the clones $WIZ_PINNED lists, separated by spaces.
 #
 # Versions: wiz is alpha software whose users expect breakage, so a release is
 # a patch, even when it changes what wiz does or accepts. Keep minor releases
@@ -26,13 +16,8 @@ version=${1:?usage: release.sh vX.Y.Z}
 case "$version" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "version must look like v1.0.0" >&2; exit 1 ;; esac
 
 here=$(cd "$(dirname "$0")" && pwd)
-vaults=${WIZ_PINNED:-"$(cd "$here" && go run . path lx) $(cd "$here" && go run . path queritas)"}
 dist=$here/dist/$version
 
-for vault in $vaults; do
-  pin=$vault/admin/tools/wiz-release.sha256
-  [ -z "$(git -C "$vault" status --porcelain -- "$pin")" ] || { echo "$pin has local changes" >&2; exit 1; }
-done
 if [ -n "$(git -C "$here" status --porcelain)" ]; then
   echo "commit or stash local changes first" >&2
   exit 1
@@ -72,15 +57,6 @@ else
   (cd "$dist" && shasum -a 256 wiz-* >SHA256SUMS)
 fi
 
-host=$dist/wiz-$version-$(go env GOOS)-$(go env GOARCH)$(go env GOEXE)
-for vault in $vaults; do
-  out=$(WIZ=$host sh "$vault/admin/tools/hooks/test.sh" 2>&1) || {
-    printf '%s\n' "$out" >&2
-    echo "the guard tests of $vault failed with $host" >&2
-    exit 1
-  }
-done
-
 [ -n "$tagged" ] || git -C "$here" tag "$version" "$commit"
 git -C "$here" push -q origin "refs/tags/$version"
 
@@ -89,23 +65,7 @@ if published=$(gh release download "$version" -R benswift/wiz-engine -p SHA256SU
     echo "the $version release holds a different build; release the next version" >&2
     exit 1
   }
-  gh release upload "$version" -R benswift/wiz-engine --clobber "$dist"/*
+  echo "$version is already published"
 else
   gh release create "$version" -R benswift/wiz-engine --verify-tag --title "$version" --generate-notes "$dist"/*
 fi
-
-for vault in $vaults; do
-  pin=$vault/admin/tools/wiz-release.sha256
-  cp "$dist/SHA256SUMS" "$pin"
-  git -C "$vault" add "$pin"
-  git -C "$vault" diff --cached --quiet -- "$pin" || git -C "$vault" commit -qm "wiz: pin $version" -- "$pin" || {
-    # Put the pin back as it was, so the release can be run again.
-    git -C "$vault" reset -q -- "$pin"
-    git -C "$vault" checkout -q -- "$pin" 2>/dev/null || rm -f "$pin"
-    echo "couldn't commit the pin in $vault; $version is published but not pinned, so fix that and release it again" >&2
-    exit 1
-  }
-  git -C "$vault" pull -q --rebase
-  git -C "$vault" push -q
-  echo "released $version and pinned it in $vault"
-done

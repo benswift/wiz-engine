@@ -16,12 +16,15 @@ mise run test    # go test ./...
 mise run lint    # golangci-lint, and go vet for each platform
 mise run vuln    # govulncheck
 mise run build   # ./bin/wiz
-mise run release v1.0.0   # publish a GitHub release and pin it in the lx and queritas vaults
+mise run release v1.0.0   # publish binaries and checksums to GitHub
+mise run pin v1.0.0 lx queritas   # test, commit and push the pins
 ```
 
 Each [release](https://github.com/benswift/wiz-engine/releases) has binaries
-for macOS (Apple silicon), Linux and Windows (x86-64), with their SHA256SUMS. A
-vault pins one release's checksums and installs it with its own
-`admin/tools/wiz-install`.
+for macOS (Apple silicon), Linux and Windows (x86-64), with their SHA256SUMS. The
+pin task needs `gh` and a local clone of each named vault. It checks the
+downloaded binaries against the published checksums and runs each vault's
+hook tests before changing any pins. Collaborators install the pinned build
+with the vault's `admin/tools/wiz-install`.
 
 MIT licensed: see [LICENSE](LICENSE).

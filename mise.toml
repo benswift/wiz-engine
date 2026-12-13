@@ -19,5 +19,9 @@ description = "Build wiz for this machine into ./bin"
 run = "go build -ldflags \"-X main.version=$(git describe --tags --always --dirty)\" -o bin/wiz$(go env GOEXE) ."
 
 [tasks.release]
-description = "Publish a GitHub release and pin it in the lx and queritas vaults: mise run release v1.0.0"
+description = "Publish a GitHub release"
 run = "sh release.sh"
+
+[tasks.pin]
+description = "Test and pin a published release in the named vaults"
+run = "sh pin.sh"
