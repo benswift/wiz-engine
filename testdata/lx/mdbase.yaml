@@ -54,7 +54,7 @@ assets:
   - path: ".gitattributes"
 
 # Who may change what, first match wins. _types/, mdbase.yaml, the admin
-# workflows folder and .claude/settings.json are admin-only whatever this says.
+# workflows folder are admin-only whatever this says.
 roles:
   - path: "_mail/**"
     role: automation

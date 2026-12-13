@@ -1,8 +1,8 @@
 # How a vault is configured
 
 A vault is a Git repo of Markdown records. Its root holds `mdbase.yaml` and a
-`_types/` folder; both are admin-only in every vault, as are the folder of
-command workflows and `.claude/settings.json`.
+`_types/` folder; both are admin-only in every vault, as is the folder of
+command workflows. Protect session settings with `roles` or `default_role`.
 
 ## mdbase.yaml
 
@@ -76,9 +76,9 @@ A workflow is a record the engine defines, in `workflows.open` (Starlark) or
   the workflow says so and is unavailable rather than failing
 - `timeout`: how long it may run (default `1h`)
 - `writes`: globs, such as `[tasks/**]`, naming the files a command's run may
-  commit. Use `writes: []` to commit nothing. Without the field the run commits whatever changed while it ran, which on a
-  machine where someone is editing takes their edits for the run's; with it,
-  changes elsewhere are left as they were.
+  commit. Use `writes: []` to commit nothing. Omitting the field lets the run
+  commit any file that changed while it ran, including someone else's edits.
+  On a shared machine, name the narrowest paths the command owns.
 
 `wiz due` runs each scheduled workflow once per slot on the machines that can,
 stamping, logging (`~/.local/state/wiz/logs/<vault>/<workflow>/`), timing out

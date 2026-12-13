@@ -252,9 +252,9 @@ func (v *Vault) asset(p string) (AssetRule, bool) {
 
 // adminOnly lists what only an admin may change in every vault, whatever its
 // roles say: what validates (types and config) and what runs (command
-// workflows and Claude's session config).
+// workflows).
 func (v *Vault) adminOnly(p string) bool {
-	if p == ConfigFile || p == ".claude/settings.json" || strings.HasPrefix(p, TypesFolder+"/") {
+	if p == ConfigFile || strings.HasPrefix(p, TypesFolder+"/") {
 		return true
 	}
 	dir := strings.Trim(v.Config.Workflows.Admin, "/")

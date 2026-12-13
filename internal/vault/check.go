@@ -239,7 +239,7 @@ func (v *Vault) CloneState() string {
 	root := v.Root
 	var b strings.Builder
 	if state := unfinished(root); state != "" {
-		b.WriteString("- " + state + "; /wiz-help can sort it out\n")
+		b.WriteString("- " + state + "; run git status and ask the vault admin for help\n")
 	}
 	status, _ := git(root, "status", "--porcelain", "--untracked-files=all")
 	if lines := strings.Split(strings.TrimRight(status, "\n"), "\n"); status != "" {
@@ -290,7 +290,7 @@ func unfinished(root string) string {
 	return ""
 }
 
-// sshEnv makes Git's SSH fail rather than prompt, since Claude's commands have
+// sshEnv makes Git's SSH fail rather than prompt, since unattended commands have
 // no terminal, using the clone's own core.sshCommand where it has one
 // (an automation clone's deploy key).
 func sshEnv(root string) []string {
