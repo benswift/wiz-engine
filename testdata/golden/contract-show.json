@@ -1,0 +1,22 @@
+{
+  "vault": "notes",
+  "path": "people/sam.md",
+  "type": "person",
+  "title": "Sam",
+  "fields": {
+    "title": "Sam"
+  },
+  "linked_from": [
+    {
+      "vault": "notes",
+      "path": "tasks/2026-10-01-call.md",
+      "type": "task",
+      "title": "Call",
+      "fields": {
+        "agent": "[[people/sam]]",
+        "status": "open",
+        "title": "Call"
+      }
+    }
+  ]
+}

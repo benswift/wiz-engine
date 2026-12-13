@@ -1,6 +1,8 @@
 package vault
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -74,4 +76,27 @@ func TestSetListsSplitAtCommasOutsideQuotes(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", value, got, want)
 		}
 	}
+}
+
+func FuzzFrontmatter(f *testing.F) {
+	f.Add("2026-10-29T00:00:00+11:00", "A\r\nB")
+	f.Add("a: b", "---\n")
+	f.Fuzz(func(t *testing.T, title, body string) {
+		quoted, err := json.Marshal(title)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := append([]byte("---\ntitle: "), quoted...)
+		data = append(data, "\n---\n"+body...)
+		fm, got, err := splitFrontmatter(data)
+		if err != nil {
+			return
+		} // YAML rejects some Unicode control characters.
+		if !bytes.Equal(got, bytes.ReplaceAll([]byte(body), []byte("\r\n"), []byte("\n"))) {
+			t.Fatal("body changed")
+		}
+		if _, ok := fm["title"].(string); !ok {
+			t.Fatal("quoted title lost its type")
+		}
+	})
 }

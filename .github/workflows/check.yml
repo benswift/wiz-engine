@@ -16,7 +16,11 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
@@ -27,6 +31,11 @@ jobs:
       - uses: jdx/mise-action@v5.6.0
         with:
           install_args: --locked
-      - run: mise run lint
+      # Command workflow fixtures use sh and standard Unix utilities.
+      - if: runner.os == 'Windows'
+        run: '"C:\Program Files\Git\usr\bin" >> $env:GITHUB_PATH'
+      - if: runner.os == 'Linux'
+        run: mise run lint
       - run: mise run test
-      - run: mise run vuln
+      - if: runner.os == 'Linux'
+        run: mise run vuln

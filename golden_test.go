@@ -159,3 +159,20 @@ def main(ctx):
 		}
 	}
 }
+
+func TestGoldenCLIContract(t *testing.T) {
+	t.Setenv(workflow.StateEnv, t.TempDir())
+	_, root := twoVaults(t, nil, map[string]string{
+		"people/sam.md":            "---\ntitle: Sam\n---\n",
+		"tasks/2026-10-01-call.md": "---\ntitle: Call\nagent: '[[people/sam]]'\nstatus: open\n---\n",
+	})
+	addRemote(t, root)
+	for _, args := range [][]string{
+		{"query", "notes", "-json", "-label", `todo=status == "open"`, `type == "task"`},
+		{"show", "-json", "-links", "notes:people/sam"},
+		{"sync", "notes", "-json"},
+		{"due", "notes", "-json"},
+	} {
+		golden(t, "contract-"+args[0]+".json", mustWiz(t, "", args...))
+	}
+}

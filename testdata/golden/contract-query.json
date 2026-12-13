@@ -1,0 +1,14 @@
+[
+  {
+    "vault": "notes",
+    "path": "tasks/2026-10-01-call.md",
+    "type": "task",
+    "title": "Call",
+    "fields": {
+      "agent": "[[people/sam]]",
+      "status": "open",
+      "title": "Call"
+    },
+    "label": "todo"
+  }
+]
