@@ -9,7 +9,7 @@ a vault's workflows. It knows nothing about any particular vault's types.
 - `wiz help principles` ([PRINCIPLES.md](PRINCIPLES.md)) is the constitution
   every vault and engine change must fit
 - `wiz help vault` covers config and types and shows [how to write and share
-  a skill or report](VAULT.md#sharing-a-skill-or-a-report)
+  a workflow](VAULT.md#sharing-a-workflow)
 
 ```sh
 mise run test    # go test ./...

@@ -114,22 +114,22 @@ network access, and no `load()`. `ctx` has:
 A record is a dict of its fields plus `vault`, `path`, `type`, `title` and
 `body`. The `time`, `json` and `math` modules are there too.
 
-## Sharing a skill or a report
+## Sharing a workflow
 
 Start with a question someone on your team asks regularly. Try asking your
 agent "Which tasks are blocked? Show me the records you used." Check a couple
-of answers together before deciding what to save.
+of answers together. For a one-off question you can stop there.
 
-Use a skill for judgement, such as deciding which blockers to discuss at a
-meeting. Use a Starlark report for a repeatable calculation or list. You can
-combine them. Let the report find the tasks and the skill decide what to ask
-about each one.
+Check `wiz workflows` and the team's skills before adding anything. A
+workflow can produce a list or calculation that anyone can run by name.
+A skill tells an agent how to apply judgement. Several workflows can serve
+one skill.
 
 ### A read-only report
 
 Check `wiz brief` for the vault's types and fields. In a vault where tasks
 can have status `blocked`, try `wiz query 'type == "task" && status == "blocked"'`
-first. If that gives you everything you need, put the query in the skill.
+first. If that gives you everything you need, reuse the query.
 
 For a report anyone can run without an agent, put these two files together
 in the folder named by `workflows.open` in `mdbase.yaml`. Check `wiz workflows`
@@ -160,11 +160,17 @@ def main(ctx):
 
 Run `wiz run blocked-tasks` from the vault root. Check the list against the
 query, including what happens when nothing matches. For a report that depends
-on the date, use `ctx.args.get("today", ctx.today)` so you can repeat a run
+on the date, use `ctx.today` so you can repeat a run
 with `today=2026-10-29`. Keep reports read-only. A run that calls `ctx.add`,
 `ctx.update` or `ctx.append` can commit changes even if it fails later.
 
-### A skill for the meeting
+### When a skill helps
+
+You can share the workflow on its own. If you only need an agenda once,
+ask your agent to use the list for that meeting. If the team regularly
+needs help deciding which blockers to discuss, try the existing briefing
+skill first. Add a skill only if you can explain when a teammate would
+choose it over the nearest alternative.
 
 Follow the vault's `AGENTS.md` for skill names and locations. For a team using
 Claude Code and the `wiz-` prefix, save this as
@@ -191,14 +197,15 @@ out of shared files.
 Run `wiz validate` and check the diff. Keep the first version manual so a
 colleague can try it before anyone schedules it. Check `git log @{u}..` too,
 since syncing shares earlier local commits. When you're ready, share the
-files together. For a vault whose open workflows live in `admin/workflows/`, the command is
+workflow files together. This example uses `admin/workflows/` for open
+workflows.
 
 ```sh
 wiz sync -m "meetings: list blocked tasks for discussion" \
-  admin/workflows/blocked-tasks.md admin/workflows/blocked-tasks.star \
-  .claude/skills/wiz-blockers/SKILL.md
+  admin/workflows/blocked-tasks.md admin/workflows/blocked-tasks.star
 ```
 
+If you also made the skill, include its `SKILL.md` in the same command.
 Give a colleague the question you used and one result to check. They can
 ask their agent to get the latest changes (`wiz sync -get`), start a fresh
 session and try it. If the team already uses the skill or report, try the
