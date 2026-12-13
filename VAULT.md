@@ -81,7 +81,7 @@ A workflow is a record the engine defines, in `workflows.open` (Starlark) or
   On a shared machine, name the narrowest paths the command owns.
 
 `wiz due` runs each scheduled workflow once per slot on the machines that can,
-stamping, logging (`~/.local/state/wiz/logs/<vault>/<workflow>/`), timing out
+with one poll at a time per clone, stamping, logging (`~/.local/state/wiz/logs/<vault>/<workflow>/`), timing out
 and committing what it wrote as one commit named after it. It syncs each vault
 before and after, skips a vault that won't sync, and exits non-zero naming every
 failure (`-json` gives each one's vault and workflow). A scheduled workflow

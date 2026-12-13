@@ -22,17 +22,18 @@ type request struct {
 
 // pending lists what is due here in v: scheduled workflows whose time has
 // come, and open requests for workflows this machine runs.
-func (r *Runner) pending(v *vault.Vault, now time.Time) (due []*vault.Workflow, asked []request, err error) {
-	all, err := v.Workflows()
-	if err != nil {
-		return nil, nil, err
-	}
+func (r *Runner) pending(v *vault.Vault, all []*vault.Workflow, now time.Time) (due []*vault.Workflow, asked []request, err error) {
 	byName := map[string]*vault.Workflow{}
 	for _, w := range all {
-		byName[w.Name] = w
+		if w.Host != "" && strings.EqualFold(w.Host, r.Host) {
+			byName[w.Name] = w
+		}
 		if w.Unavailable(r.Host, r.LookPath) == "" && r.IsDue(w, now) {
 			due = append(due, w)
 		}
+	}
+	if len(byName) == 0 {
+		return due, nil, nil
 	}
 	records, err := v.Records(false, vault.RequestType)
 	if err != nil {
@@ -40,7 +41,7 @@ func (r *Runner) pending(v *vault.Vault, now time.Time) (due []*vault.Workflow, 
 	}
 	for _, rec := range records {
 		name, _ := rec.Fields["workflow"].(string)
-		if w, ok := byName[name]; ok && rec.Fields["status"] == "open" && w.Host != "" && w.Unavailable(r.Host, r.LookPath) == "" {
+		if w, ok := byName[name]; ok && rec.Fields["status"] == "open" && w.Unavailable(r.Host, r.LookPath) == "" {
 			asked = append(asked, request{rec.Path, w})
 		}
 	}
@@ -82,31 +83,72 @@ func (r *Runner) Due(ctx context.Context, vaults []*vault.Vault, out io.Writer) 
 		ranHere, fs := r.dueIn(ctx, v, now, out)
 		ran = append(ran, ranHere...)
 		failures = append(failures, fs...)
-		failures = append(failures, r.standing(v, ranHere)...)
 	}
 	return ran, failures
 }
 
 func (r *Runner) dueIn(ctx context.Context, v *vault.Vault, now time.Time, out io.Writer) (ran []Ran, failures []Failure) {
 	ofVault := func(err error) { failures = append(failures, Failure{Vault: v.Name(), Message: err.Error()}) }
-	failures = append(failures, r.stuck(v, now)...)
-	r.getRequests(v)
-	due, asked, err := r.pending(v, now)
+	unlock, err := v.LockDue()
 	if err != nil {
 		ofVault(err)
-		return ran, failures
+		return
 	}
-	if len(due) == 0 && len(asked) == 0 {
-		return ran, failures
+	defer unlock()
+	all, broken, err := v.ScanWorkflows()
+	if err != nil {
+		ofVault(err)
+		return
+	}
+	defer func() {
+		failures = append(failures, r.stuck(v, all, broken, now)...)
+		failures = append(failures, r.standing(v, all, ran)...)
+	}()
+	// If nothing is scheduled, fetch requests without committing any
+	// deferred edits. Only a batch that will run needs a full sync.
+	if !slices.ContainsFunc(all, func(w *vault.Workflow) bool {
+		return r.IsDue(w, now) && w.Unavailable(r.Host, r.LookPath) == ""
+	}) {
+		if !slices.ContainsFunc(all, func(w *vault.Workflow) bool { return w.Host != "" && strings.EqualFold(w.Host, r.Host) }) {
+			return
+		}
+		if _, err := os.Stat(v.Abs(".git")); err == nil {
+			result, err := v.GetLatest()
+			if err != nil {
+				ofVault(err)
+				return
+			}
+			if !result.OK() {
+				ofVault(errors.New(result.String()))
+				return
+			}
+		}
+		_, requests, err := r.pending(v, all, now)
+		if err != nil {
+			ofVault(err)
+			return
+		}
+		if len(requests) == 0 {
+			return
+		}
 	}
 	if err := sync(v, "before", now); err != nil {
 		ofVault(err)
-		return ran, failures
+		return
 	}
-	// Syncing may have brought new requests, or retired old ones.
-	if due, asked, err = r.pending(v, now); err != nil {
+	// A sync can change the workflows themselves as well as their requests.
+	all, broken, err = v.ScanWorkflows()
+	if err != nil {
 		ofVault(err)
-		return ran, failures
+		return
+	}
+	due, asked, err := r.pending(v, all, now)
+	if err != nil {
+		ofVault(err)
+		return
+	}
+	if len(due) == 0 && len(asked) == 0 {
+		return
 	}
 	run := func(w *vault.Workflow, askedIn string) Result {
 		res := r.Run(ctx, w, nil)
@@ -150,11 +192,7 @@ func (r *Runner) dueIn(ctx context.Context, v *vault.Vault, now time.Time, out i
 // standing gives the earlier failures of v's scheduled workflows that no
 // run has mended, leaving out those this poll ran, which speak for
 // themselves.
-func (r *Runner) standing(v *vault.Vault, ran []Ran) []Failure {
-	all, err := v.Workflows()
-	if err != nil {
-		return nil // dueIn has reported it
-	}
+func (r *Runner) standing(v *vault.Vault, all []*vault.Workflow, ran []Ran) []Failure {
 	var out []Failure
 	for _, w := range all {
 		at, msg := r.lastFailure(w)
@@ -171,19 +209,11 @@ func (r *Runner) standing(v *vault.Vault, ran []Ran) []Failure {
 // scheduled workflow, due now, that this machine hosts or has run before and
 // no longer has what it needs. Neither is stamped, so each is named at every
 // poll until it is put right.
-func (r *Runner) stuck(v *vault.Vault, now time.Time) []Failure {
+func (r *Runner) stuck(v *vault.Vault, all []*vault.Workflow, broken map[string][]string, now time.Time) []Failure {
 	var out []Failure
-	broken, err := v.UnreadableWorkflows()
-	if err != nil {
-		return []Failure{{Vault: v.Name(), Message: err.Error()}}
-	}
 	for _, p := range slices.Sorted(maps.Keys(broken)) {
 		out = append(out, Failure{Vault: v.Name(), Message: fmt.Sprintf("the workflow at %s can't be read, so it never runs: %s; wiz validate %s says more",
 			p, strings.Join(broken[p], "; "), v.Name())})
-	}
-	all, err := v.Workflows()
-	if err != nil {
-		return append(out, Failure{Vault: v.Name(), Message: err.Error()})
 	}
 	for _, w := range all {
 		why := w.Unavailable(r.Host, r.LookPath)
@@ -193,19 +223,6 @@ func (r *Runner) stuck(v *vault.Vault, now time.Time) []Failure {
 		}
 	}
 	return out
-}
-
-// getRequests gets colleagues' changes where another machine could have
-// asked this one for a run: where any of v's workflows runs only here. A
-// vault that can't get them is checked as it stands.
-func (r *Runner) getRequests(v *vault.Vault) {
-	all, err := v.Workflows()
-	if err != nil || !slices.ContainsFunc(all, func(w *vault.Workflow) bool { return strings.EqualFold(w.Host, r.Host) }) {
-		return
-	}
-	if _, err := os.Stat(v.Abs(".git")); err == nil {
-		_, _ = v.GetLatest()
-	}
 }
 
 func outcome(res Result) string {

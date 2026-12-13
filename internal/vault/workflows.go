@@ -130,11 +130,8 @@ var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month 
 // Workflows reads the vault's workflows, by name. One that doesn't validate is
 // left out; wiz validate reports it.
 func (v *Vault) Workflows() ([]*Workflow, error) {
-	paths, err := files(v.Root)
-	if err != nil {
-		return nil, err
-	}
-	return v.workflowsIn(paths)
+	all, _, err := v.ScanWorkflows()
+	return all, err
 }
 
 // workflowsIn reads the workflows among the vault's files at paths.
@@ -143,15 +140,13 @@ func (v *Vault) workflowsIn(paths []string) ([]*Workflow, error) {
 	return out, err
 }
 
-// UnreadableWorkflows gives, by path, what is wrong with each workflow file
-// Workflows leaves out, which therefore never runs.
-func (v *Vault) UnreadableWorkflows() (map[string][]string, error) {
+// ScanWorkflows includes the errors for workflows that cannot run.
+func (v *Vault) ScanWorkflows() ([]*Workflow, map[string][]string, error) {
 	paths, err := files(v.Root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	_, broken, err := v.readWorkflows(paths)
-	return broken, err
+	return v.readWorkflows(paths)
 }
 
 // readWorkflows reads the workflows among the vault's files at paths, and

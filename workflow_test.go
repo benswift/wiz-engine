@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benswift/wiz-engine/internal/vault"
 	"github.com/benswift/wiz-engine/internal/workflow"
 )
 
@@ -347,5 +348,22 @@ func TestDueGetsRequestsSharedElsewhere(t *testing.T) {
 	got := mustWiz(t, "", "due", "notes")
 	if !strings.Contains(got, "notes:here (asked in "+request+") ok") {
 		t.Errorf("due should get and run a request shared from another clone: %q", got)
+	}
+}
+
+func TestOverlappingDue(t *testing.T) {
+	_, root := workflowVaults(t, nil)
+	v, err := vault.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := v.LockDue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	got, err := wiz(t, "", "due", "notes", "-json")
+	if !errors.Is(err, errProblems) || !strings.Contains(got, "already running") {
+		t.Fatalf("second poll: %v %s", err, got)
 	}
 }

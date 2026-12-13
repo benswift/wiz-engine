@@ -111,3 +111,24 @@ func lockAll(vs []*Vault) (func(), error) {
 func sortVaults(vs []*Vault) {
 	slices.SortFunc(vs, func(a, b *Vault) int { return strings.Compare(a.Root, b.Root) })
 }
+
+// LockDue keeps overlapping scheduler polls from running a slot twice.
+// Commands launched by a workflow can still take the clone's write lock.
+func (v *Vault) LockDue() (func(), error) {
+	dir, err := git(v.Root, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(strings.TrimSpace(dir), "wiz-due.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := tryLock(f); err != nil {
+		_ = f.Close()
+		if errors.Is(err, errLocked) {
+			return nil, fmt.Errorf("wiz due is already running in %s", v.Name())
+		}
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
+}
