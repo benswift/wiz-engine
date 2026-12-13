@@ -9,6 +9,7 @@ import (
 
 	"cel.dev/cel-go/cel"
 	celast "cel.dev/cel-go/common/ast"
+	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
 )
 
@@ -33,16 +34,26 @@ func QueryLabelled(vaults []*Vault, expr string, labels []Label, withBody bool, 
 	for _, l := range labels {
 		readBody = readBody || strings.Contains(l.Expr, "body")
 	}
+	var f *filter
+	var required []string
+	if strings.TrimSpace(expr) != "" {
+		var err error
+		f, err = compileFilter(expr)
+		if err != nil {
+			return nil, nil, err
+		}
+		required = f.requiredTypes
+	}
 	var all []Record
 	for _, v := range vaults {
-		rs, err := v.Records(readBody)
+		rs, err := v.Records(readBody, required...)
 		if err != nil {
 			return nil, nil, err
 		}
 		all = append(all, rs...)
 	}
 	slices.SortFunc(all, func(a, b Record) int { return cmp.Or(cmp.Compare(a.Vault, b.Vault), cmp.Compare(a.Path, b.Path)) })
-	found, err := Match(all, expr, today)
+	found, err := f.match(all, today)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -69,6 +80,13 @@ func Match(records []Record, expr string, today time.Time) ([]Record, error) {
 	f, err := compileFilter(expr)
 	if err != nil {
 		return nil, err
+	}
+	return f.match(records, today)
+}
+
+func (f *filter) match(records []Record, today time.Time) ([]Record, error) {
+	if f == nil {
+		return records, nil
 	}
 	day := today.Format(time.DateOnly)
 	var out []Record
@@ -117,9 +135,35 @@ func labelAll(records []Record, labels []Label, today time.Time) ([]string, erro
 
 // A filter is a query's expression, compiled.
 type filter struct {
-	expr       string
-	prg        cel.Program
-	fieldNames []string
+	expr          string
+	prg           cel.Program
+	fieldNames    []string
+	requiredTypes []string
+}
+
+// A type equality under only conjunctions lets us skip reading other types.
+// CEL still evaluates the full expression on every candidate.
+func requiredTypes(e celast.Expr) []string {
+	if e.Kind() != celast.CallKind {
+		return nil
+	}
+	c := e.AsCall()
+	args := c.Args()
+	switch c.FunctionName() {
+	case operators.LogicalAnd:
+		for _, a := range args {
+			if types := requiredTypes(a); types != nil {
+				return types
+			}
+		}
+	case operators.Equals:
+		if args[0].Kind() == celast.IdentKind && args[0].AsIdent() == "type" && args[1].Kind() == celast.LiteralKind {
+			if name, ok := args[1].AsLiteral().(types.String); ok {
+				return []string{string(name)}
+			}
+		}
+	}
+	return nil
 }
 
 func compileFilter(expr string) (*filter, error) {
@@ -158,7 +202,7 @@ func compileFilter(expr string) (*filter, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &filter{expr: expr, prg: prg, fieldNames: fieldNames}, nil
+	return &filter{expr: expr, prg: prg, fieldNames: fieldNames, requiredTypes: requiredTypes(ast.NativeRep().Expr())}, nil
 }
 
 // test reports whether r matches. An expression that fails on a record

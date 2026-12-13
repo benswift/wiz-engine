@@ -1455,3 +1455,16 @@ func TestAddOnceAppendsToAMatchingRecord(t *testing.T) {
 		t.Error("add -once with a broken expression should fail")
 	}
 }
+
+func TestMidnightQuery(t *testing.T) {
+	twoVaults(t, nil, map[string]string{
+		"notes/2026-10-29-test.md": "---\ntitle: Test\nwhen: 2026-10-29T00:00:00+11:00\n---\n",
+		"people/sam.md":            "---\ntitle: Sam\n---\n",
+	})
+	for expr, people := range map[string]bool{`type == "note" && title == "Test"`: false, `type == "note" || type == "person"`: true} {
+		got := mustWiz(t, "", "query", "notes", "-json", expr)
+		if !strings.Contains(got, "2026-10-29T00:00:00+11:00") || strings.Contains(got, "people/sam") != people {
+			t.Errorf("%s: %s", expr, got)
+		}
+	}
+}

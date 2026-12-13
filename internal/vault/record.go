@@ -5,9 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -34,18 +32,32 @@ func splitFrontmatter(data []byte) (fm map[string]any, body []byte, err error) {
 		return nil, nil, errors.New("the frontmatter has no closing --- line")
 	}
 	fm = map[string]any{}
-	if err := yaml.Unmarshal(rest[:end], &fm); err != nil {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(rest[:end], &doc); err != nil {
+		return nil, nil, fmt.Errorf("the frontmatter isn't valid YAML: %w", err)
+	}
+	// Decoding directly into a map turns dates and midnight timestamps into
+	// indistinguishable time.Time values.
+	keepDates(&doc)
+	if err := doc.Decode(&fm); err != nil {
 		return nil, nil, fmt.Errorf("the frontmatter isn't valid YAML: %w", err)
 	}
 	return fm, body, nil
 }
 
+func keepDates(n *yaml.Node) {
+	if n.Tag == "!!timestamp" {
+		n.Tag = "!!str"
+	}
+	for _, child := range n.Content {
+		keepDates(child)
+	}
+}
+
 // present drops empty fields, since a blank field means unknown, and converts
 // YAML values to their JSON equivalents for schema validation.
 func present(fm map[string]any) (any, error) {
-	clean := maps.Clone(fm)
-	maps.DeleteFunc(clean, func(_ string, v any) bool { return v == nil })
-	data, err := json.Marshal(jsonValue(clean))
+	data, err := json.Marshal(jsonValue(fm))
 	if err != nil {
 		return nil, err
 	}
@@ -53,14 +65,9 @@ func present(fm map[string]any) (any, error) {
 	return v, json.Unmarshal(data, &v)
 }
 
-// jsonValue turns YAML timestamps back into the dates people wrote.
+// jsonValue drops blank fields at every depth.
 func jsonValue(v any) any {
 	switch v := v.(type) {
-	case time.Time:
-		if h, m, s := v.Clock(); h == 0 && m == 0 && s == 0 && v.Nanosecond() == 0 {
-			return v.Format(time.DateOnly)
-		}
-		return v.Format(time.RFC3339)
 	case map[string]any:
 		// A blank field means unknown, at any depth.
 		out := make(map[string]any, len(v))
