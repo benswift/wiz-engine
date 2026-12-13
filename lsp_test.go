@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/benswift/wiz-engine/internal/lsp"
 )
 
 // An lspClient drives wiz lsp through run, as an editor would.
@@ -132,7 +134,7 @@ func (c *lspClient) diagnostics(uri string) []any {
 
 // open opens a document holding text, which needn't be on disk.
 func (c *lspClient) open(path, text string) string {
-	uri := docURI(path)
+	uri := lsp.DocumentURI(path)
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 		"uri": uri, "languageId": "markdown", "version": 1, "text": text}})
 	return uri
@@ -226,6 +228,13 @@ func TestLSPCompletes(t *testing.T) {
 	if got := labels(c.at("textDocument/completion", uri, 8, len("And [[notes:bright"))); !slices.Equal(got, []string{"notes/2026-10-01-idea"}) {
 		t.Errorf("link into another vault: %v", got)
 	}
+	writeFile(t, filepath.Join(lxRoot, "people", "mary.md"), "---\ntitle: Mary\n---\n")
+	c.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": []any{map[string]any{"uri": lsp.DocumentURI(filepath.Join(lxRoot, "people", "mary.md")), "type": 1}}})
+	c.diagnostics(uri)
+	if got := labels(c.at("textDocument/completion", uri, 7, len("See [[mar"))); !slices.Contains(got, "people/mary") {
+		t.Errorf("after external edit: %v", got)
+	}
+
 }
 
 func TestLSPFollowsAndDescribes(t *testing.T) {
@@ -234,7 +243,7 @@ func TestLSPFollowsAndDescribes(t *testing.T) {
 	uri := c.open(filepath.Join(lxRoot, "tasks", "2026-10-29-plan.md"), lspPlan)
 	c.diagnostics(uri)
 	loc, _ := c.at("textDocument/definition", uri, 6, len("Ask [[")).(map[string]any)
-	if loc["uri"] != docURI(filepath.Join(lxRoot, "people", "kit.md")) {
+	if loc["uri"] != lsp.DocumentURI(filepath.Join(lxRoot, "people", "kit.md")) {
 		t.Errorf("definition: %v", loc)
 	}
 	if got := hoverText(c.at("textDocument/hover", uri, 6, len("Ask [["))); got != "**Kit Marlowe** (person)" {
