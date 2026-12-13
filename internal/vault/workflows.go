@@ -224,6 +224,9 @@ func (v *Vault) parseWorkflow(p string, data []byte) (*Workflow, []string) {
 	w := &Workflow{Vault: v, Name: strings.TrimSuffix(path.Base(p), ".md"), Path: p, Title: title(fm, body),
 		Host: fmString(fm, "host"), Requires: fmStrings(fm["requires"]), Writes: fmStrings(fm["writes"]), Command: fmString(fm, "command"),
 		Run: fmString(fm, "run"), Body: strings.TrimLeft(string(body), "\n"), Timeout: DefaultTimeout}
+	if _, specified := fm["writes"]; specified && w.Writes == nil {
+		w.Writes = []string{}
+	}
 	var msgs []string
 	if trigger, ok := fm["trigger"].(map[string]any); ok {
 		w.Schedule = fmString(trigger, "schedule")

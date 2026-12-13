@@ -76,7 +76,7 @@ A workflow is a record the engine defines, in `workflows.open` (Starlark) or
   the workflow says so and is unavailable rather than failing
 - `timeout`: how long it may run (default `1h`)
 - `writes`: globs, such as `[tasks/**]`, naming the files a command's run may
-  commit. Without it the run commits whatever changed while it ran, which on a
+  commit. Use `writes: []` to commit nothing. Without the field the run commits whatever changed while it ran, which on a
   machine where someone is editing takes their edits for the run's; with it,
   changes elsewhere are left as they were.
 

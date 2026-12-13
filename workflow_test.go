@@ -263,6 +263,7 @@ func TestAFailedScheduledRunStaysAFailureUntilARunSucceeds(t *testing.T) {
 // elsewhere while it ran, which could as well be someone's edit, is left.
 func TestACommandRunCommitsOnlyWithinItsWrites(t *testing.T) {
 	_, root := workflowVaults(t, map[string]string{
+		"workflows/commands/preview.md": "---\ntitle: Preview\ntrigger: {manual: true}\nwrites: []\ncommand: sh -c 'echo preview > preview.md'\n---\n",
 		"workflows/commands/report.md": "---\ntitle: Report\ntrigger: {manual: true}\nwrites: [\"notes/**\"]\n" +
 			"command: sh -c 'mkdir -p notes; echo \"# Report\" > notes/2026-10-29-report.md; echo \"# Draft\" > draft.md'\n---\n",
 		"workflows/sum.md":           "---\ntitle: Sum\ntrigger: {manual: true}\nwrites: [\"notes/**\"]\nrun: sum.star\n---\n",
@@ -274,6 +275,10 @@ func TestACommandRunCommitsOnlyWithinItsWrites(t *testing.T) {
 	}
 	if status := gitIn(t, root, "status", "--porcelain"); status != "?? draft.md\n" {
 		t.Errorf("a change outside writes should stay uncommitted: %q", status)
+	}
+	mustWiz(t, "", "run", "notes", "preview")
+	if status := gitIn(t, root, "status", "--porcelain"); status != "?? draft.md\n?? preview.md\n" {
+		t.Errorf("writes: [] left %q", status)
 	}
 	got, _ := wiz(t, "", "validate", "notes")
 	for _, want := range []string{"commits exactly what it writes, so it takes no `writes`", "`writes` has \"notes/[\", which isn't a glob"} {
