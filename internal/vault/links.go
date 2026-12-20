@@ -237,6 +237,17 @@ func LocalTarget(vault, target string) string {
 	return linkName(target)
 }
 
+// LinksTo reports whether a link to target, written in the vault called from,
+// names the record linked as name in the vault called in: a link with no
+// vault is to its own.
+func LinksTo(from, in, name, target string) bool {
+	if from == in {
+		return LocalTarget(in, target) == name
+	}
+	other, p, ok := ParseRef(target)
+	return ok && other == in && linkName(p) == name
+}
+
 // checkOther checks a link to target in the vault called name.
 func (idx *linkIndex) checkOther(name, target string) string {
 	if rule := idx.vault.Config.LinksOut; !rule.Allows(name) {

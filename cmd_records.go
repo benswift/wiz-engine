@@ -210,7 +210,8 @@ type linked struct {
 const linkedFromLimit = 5
 
 // linkedFrom lists the records linking to ref, as Backlinks orders them, at
-// most limit of each type, each by path, title and any status.
+// most limit of each vault's of each type, each by path (with its vault when
+// that isn't ref's), title and any status.
 func linkedFrom(linkers []vault.Record, limit int, ref string) string {
 	if len(linkers) == 0 {
 		return ""
@@ -218,15 +219,24 @@ func linkedFrom(linkers []vault.Record, limit int, ref string) string {
 	var b strings.Builder
 	b.WriteString("\nLinked from:\n")
 	more := false
+	own, _, _ := vault.ParseRef(ref)
 	for i := 0; i < len(linkers); {
-		typ := linkers[i].Type
+		first := linkers[i]
 		j := i
-		for j < len(linkers) && linkers[j].Type == typ {
+		for j < len(linkers) && linkers[j].Type == first.Type && linkers[j].Vault == first.Vault {
 			j++
 		}
-		fmt.Fprintf(&b, "%s (%d)\n", typ, j-i)
+		if first.Vault == own {
+			fmt.Fprintf(&b, "%s (%d)\n", first.Type, j-i)
+		} else {
+			fmt.Fprintf(&b, "%s in %s (%d)\n", first.Type, first.Vault, j-i)
+		}
 		for _, r := range linkers[i:min(j, i+limit)] {
-			fmt.Fprintf(&b, "  %s\t%s", r.Path, r.Title)
+			p := r.Path
+			if r.Vault != own {
+				p = r.Vault + ":" + p
+			}
+			fmt.Fprintf(&b, "  %s\t%s", p, r.Title)
 			if s, ok := r.Fields["status"].(string); ok && s != "" {
 				fmt.Fprintf(&b, "\t%s", s)
 			}

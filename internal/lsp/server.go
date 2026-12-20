@@ -732,7 +732,8 @@ func (s *lspServer) definition(ev *editedVault, c cursor) (any, error) {
 
 // references lists the records linking to the record the link at the cursor
 // names, or to the open record when the cursor is on no link, each at its
-// first link there. They are the records wiz show lists as linking to it.
+// first link there. They are the records wiz show lists as linking to it,
+// those in other vaults among them.
 func (s *lspServer) references(ev *editedVault, rel string, c cursor) (any, error) {
 	target, p, ok, err := s.linkAt(ev, c)
 	if err != nil {
@@ -749,27 +750,34 @@ func (s *lspServer) references(ev *editedVault, rel string, c cursor) (any, erro
 	}
 	out := []map[string]any{}
 	for _, r := range linkers {
-		from := DocumentURI(target.v.Abs(r.Path))
-		text, open := s.docs[from]
+		holder := target
+		if r.Vault != target.v.Name() {
+			if holder, err = s.named(r.Vault); err != nil || holder == nil {
+				return nil, err
+			}
+		}
+		file := holder.v.Abs(r.Path)
+		text, open := s.docs[DocumentURI(file)]
 		if !open {
-			data, err := os.ReadFile(target.v.Abs(r.Path))
+			data, err := os.ReadFile(file)
 			if err != nil {
 				return nil, err
 			}
 			text = string(data)
 		}
-		out = append(out, map[string]any{"uri": from, "range": s.linkTo(target.v.Name(), strings.TrimSuffix(p, ".md"), text)})
+		out = append(out, map[string]any{"uri": DocumentURI(file), "range": s.linkTo(r.Vault, target.v.Name(), strings.TrimSuffix(p, ".md"), text)})
 	}
 	return out, nil
 }
 
-// linkTo is where text first links to the record named name in vault, or
-// the start of the text when it has no such link.
-func (s *lspServer) linkTo(vaultName, name, text string) lspRange {
+// linkTo is where text, a record in the vault called from, first links to the
+// record named name in the vault called in, or the start of the text when it
+// has no such link.
+func (s *lspServer) linkTo(from, in, name, text string) lspRange {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		for _, m := range lspLink.FindAllStringSubmatchIndex(line, -1) {
-			if vault.LocalTarget(vaultName, linkTarget(line[m[2]:m[3]])) == name {
+			if vault.LinksTo(from, in, name, linkTarget(line[m[2]:m[3]])) {
 				return s.span(lines, i, m[0], m[1])
 			}
 		}

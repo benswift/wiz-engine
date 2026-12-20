@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/benswift/wiz-engine/internal/registry"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/text/unicode/norm"
 )
@@ -62,16 +63,42 @@ func (v *Vault) Records(withBody bool, types ...string) ([]Record, error) {
 var errUnreadable = errors.New("the frontmatter can't be read")
 
 // Backlinks reads, without bodies, the other records whose fields link to the
-// record at p: grouped by type name, newest first within a dated type and
-// by path within the rest.
+// record at p: the vault's own, then those of each other vault this machine
+// knows that may link into it, by vault name. Each vault's are grouped by type
+// name, newest first within a dated type and by path within the rest.
 func (v *Vault) Backlinks(p string) ([]Record, error) {
+	out, err := v.linkers(v.Name(), p)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := registry.Load()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range reg.Names() {
+		other, err := Open(reg[name])
+		if err != nil || other.Name() == v.Name() || !other.Config.LinksOut.Allows(v.Name()) {
+			continue // a vault that isn't on this machine links to nothing here
+		}
+		rs, err := other.linkers(v.Name(), p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rs...)
+	}
+	return out, nil
+}
+
+// linkers reads, without bodies, the records in v whose fields link to the
+// record at p in the vault called in, as Backlinks orders one vault's.
+func (v *Vault) linkers(in, p string) ([]Record, error) {
 	all, err := v.Records(false)
 	if err != nil {
 		return nil, err
 	}
 	target := linkName(p)
 	all = slices.DeleteFunc(all, func(r Record) bool {
-		return r.Path == p || !slices.ContainsFunc(FieldLinks(r.Fields), func(l string) bool { return LocalTarget(v.Name(), l) == target })
+		return v.Name() == in && r.Path == p || !slices.ContainsFunc(FieldLinks(r.Fields), func(l string) bool { return LinksTo(v.Name(), in, target, l) })
 	})
 	slices.SortFunc(all, func(a, b Record) int {
 		if c := strings.Compare(a.Type, b.Type); c != 0 {

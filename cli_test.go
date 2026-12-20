@@ -241,14 +241,19 @@ func TestShowListsWhatLinksToARecord(t *testing.T) {
 	for i := 1; i <= 6; i++ {
 		files[fmt.Sprintf("tasks/2026-10-%02d-ring-ann.md", i)] = fmt.Sprintf("---\ntitle: Ring Ann %d\nstatus: open\nagent: \"[[people/ann-lee]]\"\n---\n", i)
 	}
-	twoVaults(t, files, nil)
+	// A link with no vault is to a record in its own vault.
+	twoVaults(t, files, map[string]string{
+		"notes/2026-10-02-acme.md":  "---\ntitle: About Acme\nabout: [\"[[lx:orgs/acme]]\"]\n---\n",
+		"notes/2026-10-03-other.md": "---\ntitle: Another Acme\nabout: [\"[[orgs/acme]]\"]\n---\n",
+	})
 
 	// Grouped by type; dated types newest first, the rest by path; a
-	// link in a body isn't a backlink.
+	// link in a body isn't a backlink. Another vault's follow, by its name.
 	want := "---\ntitle: Acme\n---\n" +
 		"\nLinked from:\n" +
 		"note (1)\n  notes/2026-10-01-met.md\tMet Ann\n" +
-		"person (2)\n  people/ann-lee.md\tAnn Lee\n  people/bo-kim.md\tBo Kim\n"
+		"person (2)\n  people/ann-lee.md\tAnn Lee\n  people/bo-kim.md\tBo Kim\n" +
+		"note in notes (1)\n  notes:notes/2026-10-02-acme.md\tAbout Acme\n"
 	if got := mustWiz(t, "", "show", "lx:orgs/acme"); got != want {
 		t.Errorf("show an org:\n%s\nwant:\n%s", got, want)
 	}

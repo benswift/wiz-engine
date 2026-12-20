@@ -257,16 +257,20 @@ func TestLSPFollowsAndDescribes(t *testing.T) {
 }
 
 func TestLSPListsTheRecordsLinkingToOne(t *testing.T) {
-	lxRoot, _ := twoVaults(t, map[string]string{
+	lxRoot, notesRoot := twoVaults(t, map[string]string{
 		"people/kit.md":               "---\ntitle: Kit Marlowe\ngiven_name: Kit\n---\n",
 		"tasks/2026-10-01-ask-kit.md": "---\ntitle: Ask Kit\nstatus: open\nagent: '[[people/kit]]'\n---\n",
-	}, nil)
+	}, map[string]string{"notes/2026-10-02-kit.md": "---\ntitle: On Kit\nabout: ['[[lx:people/kit]]']\n---\n"})
 	c := startLSP(t)
 	kit := c.open(filepath.Join(lxRoot, "people", "kit.md"), "---\ntitle: Kit Marlowe\ngiven_name: Kit\n---\n")
 	c.diagnostics(kit)
 	plan := c.open(filepath.Join(lxRoot, "tasks", "2026-10-29-plan.md"), lspPlan)
 	c.diagnostics(plan)
-	want := lsp.DocumentURI(filepath.Join(lxRoot, "tasks", "2026-10-01-ask-kit.md")) + " 3:8"
+	// Its own vault's, then another's.
+	want := []string{
+		lsp.DocumentURI(filepath.Join(lxRoot, "tasks", "2026-10-01-ask-kit.md")) + " 3:8",
+		lsp.DocumentURI(filepath.Join(notesRoot, "notes", "2026-10-02-kit.md")) + " 2:9",
+	}
 	for name, got := range map[string]any{
 		"in the record itself": c.at("textDocument/references", kit, 0, 0),
 		"on a link to it":      c.at("textDocument/references", plan, 6, len("Ask [[")),
@@ -277,8 +281,8 @@ func TestLSPListsTheRecordsLinkingToOne(t *testing.T) {
 			start := loc["range"].(map[string]any)["start"].(map[string]any)
 			found = append(found, fmt.Sprintf("%v %v:%v", loc["uri"], start["line"], start["character"]))
 		}
-		if !slices.Equal(found, []string{want}) {
-			t.Errorf("references %s: %v, want %s", name, found, want)
+		if !slices.Equal(found, want) {
+			t.Errorf("references %s: %v, want %v", name, found, want)
 		}
 	}
 	if got := c.at("textDocument/references", plan, 6, len("Ask [[people/kit]] and Café [[")); got != nil {
