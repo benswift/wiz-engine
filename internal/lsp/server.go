@@ -11,6 +11,7 @@ import (
 	"io"
 	"maps"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -225,6 +226,7 @@ func (s *lspServer) handle(m *lspMessage) (any, error) {
 				"completionProvider": map[string]any{"triggerCharacters": []string{"[", ":", " ", "-"}},
 				"hoverProvider":      true,
 				"definitionProvider": true,
+				"referencesProvider": true,
 			},
 			"serverInfo": map[string]any{"name": "wiz", "version": s.version},
 		}, nil
@@ -282,7 +284,7 @@ func (s *lspServer) handle(m *lspMessage) (any, error) {
 		}
 		delete(s.docs, p.TextDocument.URI)
 		return nil, s.diagnose(p.TextDocument.URI, []map[string]any{})
-	case "textDocument/completion", "textDocument/hover", "textDocument/definition":
+	case "textDocument/completion", "textDocument/hover", "textDocument/definition", "textDocument/references":
 		var p lspPositionParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			return nil, err
@@ -297,6 +299,8 @@ func (s *lspServer) handle(m *lspMessage) (any, error) {
 			return s.complete(ev, rel, at)
 		case "textDocument/hover":
 			return s.hover(ev, rel, at)
+		case "textDocument/references":
+			return s.references(ev, rel, at)
 		default:
 			return s.definition(ev, at)
 		}
@@ -726,6 +730,106 @@ func (s *lspServer) definition(ev *editedVault, c cursor) (any, error) {
 	return map[string]any{"uri": DocumentURI(target.v.Abs(p)), "range": lspRange{}}, nil
 }
 
+// references lists the records linking to the record the link at the cursor
+// names, or to the open record when the cursor is on no link, each at its
+// first link there. They are the records wiz show lists as linking to it.
+func (s *lspServer) references(ev *editedVault, rel string, c cursor) (any, error) {
+	target, p, ok, err := s.linkAt(ev, c)
+	if err != nil {
+		return nil, err
+	}
+	if target == nil {
+		target, p = ev, rel
+	} else if !ok {
+		return nil, nil
+	}
+	linkers, err := target.v.Backlinks(p)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, r := range linkers {
+		from := DocumentURI(target.v.Abs(r.Path))
+		text, open := s.docs[from]
+		if !open {
+			data, err := os.ReadFile(target.v.Abs(r.Path))
+			if err != nil {
+				return nil, err
+			}
+			text = string(data)
+		}
+		out = append(out, map[string]any{"uri": from, "range": s.linkTo(target.v.Name(), strings.TrimSuffix(p, ".md"), text)})
+	}
+	return out, nil
+}
+
+// linkTo is where text first links to the record named name in vault, or
+// the start of the text when it has no such link.
+func (s *lspServer) linkTo(vaultName, name, text string) lspRange {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		for _, m := range lspLink.FindAllStringSubmatchIndex(line, -1) {
+			if vault.LocalTarget(vaultName, linkTarget(line[m[2]:m[3]])) == name {
+				return s.span(lines, i, m[0], m[1])
+			}
+		}
+	}
+	return lspRange{}
+}
+
+// The most a hover shows of one field's value and of the body's opening.
+const (
+	lspMaxValue   = 100
+	lspMaxOpening = 300
+)
+
+// describe is a record in brief, for the hover on a link to it: its title
+// and type, its fields by name, and how its body opens.
+func describe(r vault.Record) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "**%s** (%s)\n", r.Title, r.Type)
+	for _, name := range slices.Sorted(maps.Keys(r.Fields)) {
+		if v := fieldValue(r.Fields[name]); name != "title" && v != "" {
+			fmt.Fprintf(&b, "\n- %s: %s", name, cut(v, lspMaxValue))
+		}
+	}
+	for para := range strings.SplitSeq(strings.ReplaceAll(r.Body, "\r\n", "\n"), "\n\n") {
+		if para = strings.TrimSpace(para); para != "" && !strings.HasPrefix(para, "#") {
+			fmt.Fprintf(&b, "\n\n%s", cut(strings.Join(strings.Fields(para), " "), lspMaxOpening))
+			break
+		}
+	}
+	return b.String()
+}
+
+// fieldValue is a field's value on one line, a list's items after one
+// another.
+func fieldValue(v any) string {
+	switch v := v.(type) {
+	case []any:
+		items := make([]string, len(v))
+		for i, e := range v {
+			items[i] = fieldValue(e)
+		}
+		return strings.Join(items, ", ")
+	case map[string]any:
+		items := make([]string, 0, len(v))
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			items = append(items, k+": "+fieldValue(v[k]))
+		}
+		return strings.Join(items, ", ")
+	}
+	return strings.Join(strings.Fields(fmt.Sprint(v)), " ")
+}
+
+// cut shortens s to at most n characters, marking what it dropped.
+func cut(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return s
+}
+
 func (s *lspServer) hover(ev *editedVault, rel string, c cursor) (any, error) {
 	markdown := func(text string) any {
 		return map[string]any{"contents": map[string]any{"kind": "markdown", "value": text}}
@@ -743,7 +847,10 @@ func (s *lspServer) hover(ev *editedVault, rel string, c cursor) (any, error) {
 			return nil, err
 		}
 		if r, ok := records[p]; ok {
-			return markdown(fmt.Sprintf("**%s** (%s)", r.Title, r.Type)), nil
+			if full, err := target.v.Get(p); err == nil {
+				r = full
+			}
+			return markdown(describe(r)), nil
 		}
 		return markdown("`" + p + "`"), nil
 	}
